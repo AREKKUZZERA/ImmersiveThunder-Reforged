@@ -12,7 +12,7 @@ configurations {
 }
 
 dependencies {
-    compileOnly(project(':common')) {
+    if (project.name != 'fabric') compileOnly(project(':common')) {
         capabilities {
             requireCapability "$group:$mod_id"
         }

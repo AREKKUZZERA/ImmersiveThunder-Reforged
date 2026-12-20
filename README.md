@@ -17,7 +17,8 @@
 **ImmersiveThunder: Reforged** replaces the default thunder with more immersive sounds that react to distance. Nearby strikes sound loud and intense, while distant thunder is quieter and reaches the player with a delay.
 
 - Requires **[Fabric API](https://modrinth.com/mod/fabric-api)**.
-- Best experienced with **[Sound Physics Remastered](https://modrinth.com/mod/sound-physics-remastered)**.
+- Compatible with **[Cool Rain](https://modrinth.com/mod/coolrain)** and **[Sound Physics Remastered](https://modrinth.com/mod/sound-physics-remastered)**.
+- With **[Gentler Weather Sounds](https://modrinth.com/resourcepack/gentler-weather-sounds)** enabled, each lightning strike plays one ImmersiveThunder recording with distance-based delay. The pack still controls rain and other ambience.
 
 ## About This Fork
 

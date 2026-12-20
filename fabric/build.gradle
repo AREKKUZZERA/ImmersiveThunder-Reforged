@@ -16,6 +16,10 @@ base {
 }
 
 repositories {
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.fabricmc.net/' } }
+        filter { includeGroupAndSubgroups('net.fabricmc.fabric-api') }
+    }
     maven {
         name = "Terraformers"
         url = "https://maven.terraformersmc.com/"

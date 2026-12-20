@@ -1,15 +1,13 @@
 package com.netcatgirl.immersivethunder.mixin;
 
 import com.netcatgirl.immersivethunder.Constants;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
+import com.netcatgirl.immersivethunder.ThunderSoundInterface;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
@@ -20,13 +18,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(targets = "com.sonicether.soundphysics.SoundPhysics", remap = false)
 public abstract class SoundPhysicsCompatibilityMixin {
 
-    // Convert the estimated 2.4 dB per solid block to Sound Physics occlusion units.
+    // Sound Physics measures obstruction in occlusion units, not block count.
     @Unique
-    private static final double THUNDER_OCCLUSION_PER_BLOCK = 2.4D / 2.606D;
+    private static final double HEAVY_OCCLUSION = 4.0D;
 
-    // Sound Physics already accounts for the sound path; limit the extra listener-roof estimate.
     @Unique
-    private static final double MAX_ADDITIONAL_THUNDER_OCCLUSION = 3.0D;
+    private static final double MAX_OCCLUSION_REDUCTION = 0.30D;
+
+    // Reuse Sound Physics' world snapshot, collision shapes and material settings.
+    @Shadow(remap = false)
+    private static double runOcclusion(Vec3 from, Vec3 to) {
+        throw new AssertionError();
+    }
 
     @Inject(
             method = "calculateOcclusion",
@@ -35,77 +38,80 @@ public abstract class SoundPhysicsCompatibilityMixin {
             require = 0,
             remap = false
     )
-    private static void immersivethunder$addRoofOcclusion(
-            @Coerce Object soundPosition,
-            @Coerce Object playerPosition,
-            @Coerce Object soundSource,
+    private static void immersivethunder$adjustThunderOcclusion(
+            Vec3 soundPosition,
+            Vec3 playerPosition,
+            SoundSource soundSource,
             @Coerce Object soundEvent,
             CallbackInfoReturnable<Double> callback
     ) {
-        if (!immersivethunder$isReplacementThunder(soundEvent)) {
+        double occlusion = callback.getReturnValueD();
+        if (!Double.isFinite(occlusion) || occlusion <= 0.0D
+                || !immersivethunder$isReplacementThunder(soundEvent)) {
             return;
         }
 
-        double soundPhysicsOcclusion = callback.getReturnValue();
-        if (!Double.isFinite(soundPhysicsOcclusion)) {
+        double distance = soundPosition.distanceTo(playerPosition);
+        if (!Double.isFinite(distance) || distance >= ThunderSoundInterface.closeDistance) {
             return;
         }
 
-        double roofOcclusion = immersivethunder$measureRoofOcclusion();
-        if (roofOcclusion > 0.0D) {
-            callback.setReturnValue(soundPhysicsOcclusion + roofOcclusion);
+        double proximity = 1.0D - distance / ThunderSoundInterface.closeDistance;
+        double transmission = Math.max(0.0D, 1.0D - occlusion / HEAVY_OCCLUSION);
+        double direct = occlusion * (1.0D - MAX_OCCLUSION_REDUCTION * proximity * transmission);
+
+        // The strike point can be hidden behind a sill while the bolt is visible.
+        // Keep a single sound, using the clearest path only for its filter.
+        double alternate = immersivethunder$openPath(soundPosition, playerPosition);
+        if (alternate < direct) {
+            double t = Math.min(1.0D, 2.0D * proximity);
+            direct += (alternate - direct) * t * t * (3.0D - 2.0D * t);
         }
+        if (direct < occlusion) {
+            callback.setReturnValue(direct);
+        }
+    }
+
+    @Unique
+    private static double immersivethunder$openPath(Vec3 strike, Vec3 listener) {
+        // Higher parts of the lightning channel contribute progressively less clarity.
+        for (int height = 2; height <= 16; height *= 2) {
+            if (runOcclusion(listener, strike.add(0, height, 0)) == 0.0D) {
+                return 0.05D + height * 0.01D;
+            }
+        }
+
+        // Check for a short path around a door frame. Both legs must be clear,
+        // so an air pocket on the other side of a solid wall cannot transmit sound.
+        Vec3 channel = strike.add(0, 10, 0);
+        // Sample at one-block intervals so a doorway still works off-centre.
+        final int radius = 3;
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) {
+                    continue;
+                }
+                Vec3 opening = listener.add(dx, 0, dz);
+                if (runOcclusion(listener, opening) == 0.0D && runOcclusion(channel, opening) == 0.0D) {
+                    return 0.35D;
+                }
+            }
+        }
+        return Double.POSITIVE_INFINITY;
     }
 
     @Unique
     private static boolean immersivethunder$isReplacementThunder(Object soundEvent) {
-        if (!(soundEvent instanceof SoundEvent event)) {
-            return false;
+        if (soundEvent instanceof SoundEvent event) {
+            soundEvent = event.location();
         }
-
-        Object soundId = BuiltInRegistries.SOUND_EVENT.getKey(event);
-        return Constants.THUNDER_CLOSE.equals(soundId)
-                || Constants.THUNDER_MEDIUM.equals(soundId)
-                || Constants.THUNDER_FAR.equals(soundId);
-    }
-
-    @Unique
-    private static double immersivethunder$measureRoofOcclusion() {
-        Minecraft minecraft = Minecraft.getInstance();
-        ClientLevel level = minecraft.level;
-        LocalPlayer player = minecraft.player;
-        if (level == null || player == null) {
-            return 0.0D;
+        if (soundEvent instanceof String id) {
+            return Constants.THUNDER_CLOSE.toString().equals(id)
+                    || Constants.THUNDER_MEDIUM.toString().equals(id)
+                    || Constants.THUNDER_FAR.toString().equals(id);
         }
-
-        BlockPos playerPosition = player.blockPosition();
-        int surfaceY = level.getHeight(
-                Heightmap.Types.MOTION_BLOCKING,
-                playerPosition.getX(),
-                playerPosition.getZ()
-        );
-        int firstSampleY = playerPosition.getY() + 2;
-        if (surfaceY <= firstSampleY) {
-            return 0.0D;
-        }
-
-        double additionalOcclusion = 0.0D;
-        BlockPos.MutableBlockPos samplePosition = new BlockPos.MutableBlockPos(
-                playerPosition.getX(),
-                firstSampleY,
-                playerPosition.getZ()
-        );
-
-        for (int y = firstSampleY; y < surfaceY && additionalOcclusion < MAX_ADDITIONAL_THUNDER_OCCLUSION; y++) {
-            BlockPos sample = samplePosition.setY(y);
-            if (!level.getBlockState(sample).getCollisionShape(level, sample).isEmpty()) {
-                additionalOcclusion = Math.min(
-                        additionalOcclusion + THUNDER_OCCLUSION_PER_BLOCK,
-                        MAX_ADDITIONAL_THUNDER_OCCLUSION
-                );
-            }
-        }
-
-        return additionalOcclusion;
+        return Constants.THUNDER_CLOSE.equals(soundEvent)
+                || Constants.THUNDER_MEDIUM.equals(soundEvent)
+                || Constants.THUNDER_FAR.equals(soundEvent);
     }
 }

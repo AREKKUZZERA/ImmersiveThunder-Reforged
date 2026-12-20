@@ -3,6 +3,8 @@ plugins {
     id 'net.neoforged.moddev'
 }
 
+if (!project.neoforge_version) return
+
 base {
     archivesName = "${mod_file_name}-neoforge-${minecraft_version_label}"
 }

@@ -11,7 +11,6 @@ public interface ThunderSoundInterface {
     float thunderCloseVolume = 5000.0f;
     float thunderMediumVolume = 10000.0f;
     float thunderFarVolume = 10000.0f;
-    float impactSoundVolume = 2.0f;
 
     void playThunderSound(Level level, LightningBolt lightningBolt, SoundEvent soundEvent, float volume, boolean distanceDelay);
 

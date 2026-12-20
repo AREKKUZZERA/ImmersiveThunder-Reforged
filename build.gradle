@@ -1,7 +1,7 @@
 plugins {
     id 'base'
-    id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT' apply false
-    id 'net.fabricmc.fabric-loom-remap' version '1.15.3' apply false
+    id 'net.fabricmc.fabric-loom' version '1.20.2' apply false
+    id 'net.fabricmc.fabric-loom-remap' version '1.20.2' apply false
     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
     id 'net.neoforged.moddev' version '2.0.148' apply false
 }
@@ -23,17 +23,16 @@ allprojects {
 }
 
 def releaseDir = layout.buildDirectory.dir('release')
-def activeReleaseTargets = ['1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3'] as Set
+def activeReleaseTargets = ['1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3', '26.4'] as Set
 def minecraftTargets = activeReleaseTargets.toList().sort()
-def fabricReleaseTargets = ['1.21.11', '26.1', '26.1.2'] as Set
-def fabricOnlyReleaseTargets = ['26.2', '26.3'] as Set
-def forgeOnlyReleaseTargets = ['26.1.1'] as Set
-
 def loadersForTarget = { target ->
-    forgeOnlyReleaseTargets.contains(target)
-            ? ['forge']
-            : fabricOnlyReleaseTargets.contains(target) ? ['fabric', 'neoforge']
-            : fabricReleaseTargets.contains(target) ? ['fabric', 'forge', 'neoforge'] : ['forge', 'neoforge']
+    switch (target) {
+        case '26.4': return ['fabric']
+        case '26.1.1': return ['fabric', 'forge']
+        case '26.2':
+        case '26.3': return ['fabric', 'neoforge']
+        default: return ['fabric', 'forge', 'neoforge']
+    }
 }
 
 def currentLoaders = loadersForTarget(minecraftTarget)
