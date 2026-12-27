@@ -23,11 +23,12 @@ allprojects {
 }
 
 def releaseDir = layout.buildDirectory.dir('release')
-def activeReleaseTargets = ['1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3', '26.4'] as Set
+def activeReleaseTargets = ['1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3', '26.4', '26.4.1'] as Set
 def minecraftTargets = activeReleaseTargets.toList().sort()
 def loadersForTarget = { target ->
     switch (target) {
-        case '26.4': return ['fabric']
+        case '26.4':
+        case '26.4.1': return ['fabric']
         case '26.1.1': return ['fabric', 'forge']
         case '26.2':
         case '26.3': return ['fabric', 'neoforge']

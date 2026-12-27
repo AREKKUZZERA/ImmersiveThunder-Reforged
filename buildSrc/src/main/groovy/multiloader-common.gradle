@@ -108,7 +108,7 @@ jar {
 }
 
 processResources {
-    var packFormat = ['26.1': 84, '26.1.1': 84, '26.1.2': 84, '26.2': 88, '26.3': 97, '26.4': 104].get(minecraft_version, 64)
+    var packFormat = ['26.1': 84, '26.1.1': 84, '26.1.2': 84, '26.2': 88, '26.3': 97, '26.4': 104, '26.4.1': 104].get(minecraft_version, 64)
     var packFormatFields = minecraft_version.startsWith('26.')
             ? '"min_format": ' + packFormat + ',\n        "max_format": ' + packFormat
             : '"min_format": 64,\n        "max_format": 81,\n        "supported_formats": [64, 81]'
